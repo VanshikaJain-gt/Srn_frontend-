@@ -4,13 +4,34 @@ const API_BASE_URL =
 export class ApiError extends Error {
   status: number;
   data: unknown;
+  /** Backend validation errors per request field (e.g. { distanceKm: "Distance must be ..." }). */
+  fieldErrors: Record<string, string>;
 
   constructor(message: string, status: number, data: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.fieldErrors = readFieldErrors(data);
   }
+}
+
+function readFieldErrors(data: unknown): Record<string, string> {
+  if (typeof data !== "object" || data === null || !("fieldErrors" in data)) {
+    return {};
+  }
+  const raw = (data as { fieldErrors?: unknown }).fieldErrors;
+  if (typeof raw !== "object" || raw === null) return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>)
+      .filter(([, value]) => typeof value === "string")
+      .map(([key, value]) => [key, value as string])
+  );
+}
+
+/** Backend message for one field, if the error was a validation error for it. */
+export function getFieldError(error: unknown, field: string): string | undefined {
+  return error instanceof ApiError ? error.fieldErrors[field] : undefined;
 }
 
 function clearStoredToken(): void {

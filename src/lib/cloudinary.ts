@@ -1,49 +1,63 @@
 /**
- * Unsigned browser upload of activity proof screenshots to Cloudinary.
- * The upload preset (configured in Cloudinary) stores files in the srn-proofs folder.
- * Both values are public (NEXT_PUBLIC_*), not secrets. When either is missing the
- * upload option is hidden and runners can only paste a proof link.
+ * Unsigned browser uploads to Cloudinary. Each upload names its preset and size limit.
+ * All values are public (NEXT_PUBLIC_*), not secrets. When the cloud name or a preset is
+ * missing, that upload is unavailable (null) and the UI falls back to a URL field.
  */
 const CLOUDINARY_CLOUD_NAME =
   process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim() || "";
 
-const CLOUDINARY_UPLOAD_PRESET =
+// Activity proof screenshots (preset stores files in srn-proofs); also used for profile photos.
+const PROOF_PRESET =
   process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() || "";
 
-export const PROOF_UPLOAD_ENABLED =
-  CLOUDINARY_CLOUD_NAME.length > 0 && CLOUDINARY_UPLOAD_PRESET.length > 0;
+// Admin gallery photos (can be the same unsigned preset until a separate one exists).
+const GALLERY_PRESET =
+  process.env.NEXT_PUBLIC_CLOUDINARY_GALLERY_PRESET?.trim() || "";
 
-export const PROOF_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MB = 1024 * 1024;
 
-export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+export interface UploadTarget {
+  preset: string;
+  maxBytes: number;
+}
+
+function target(preset: string, maxBytes: number): UploadTarget | null {
+  return CLOUDINARY_CLOUD_NAME && preset ? { preset, maxBytes } : null;
+}
+
+export const PROOF_UPLOAD = target(PROOF_PRESET, 5 * MB);
+export const GALLERY_UPLOAD = target(GALLERY_PRESET, 10 * MB);
+export const PROFILE_PHOTO_UPLOAD = target(PROOF_PRESET, 5 * MB);
+
+export function formatMaxSize(upload: UploadTarget) {
+  return `${Math.round(upload.maxBytes / MB)} MB`;
+}
 
 /** Error message for a file that may not be uploaded, or null when it is fine. */
-export function validateProofImage(file: File): string | null {
-  if (!PROOF_IMAGE_TYPES.includes(file.type)) {
-    return "Screenshot must be a JPG, PNG or WEBP image.";
+export function validateImage(file: File, upload: UploadTarget): string | null {
+  if (!IMAGE_TYPES.includes(file.type)) {
+    return "Image must be a JPG, PNG or WEBP file.";
   }
 
-  if (file.size > PROOF_MAX_BYTES) {
-    return "Screenshot must be 5 MB or smaller.";
+  if (file.size > upload.maxBytes) {
+    return `Image must be ${formatMaxSize(upload)} or smaller.`;
   }
 
   return null;
 }
 
 /** Uploads the image and returns its https URL (secure_url). */
-export async function uploadProofImage(file: File): Promise<string> {
-  if (!PROOF_UPLOAD_ENABLED) {
-    throw new Error("Screenshot upload is not available. Please paste a link instead.");
-  }
-
-  const invalid = validateProofImage(file);
+export async function uploadImage(file: File, upload: UploadTarget): Promise<string> {
+  const invalid = validateImage(file, upload);
   if (invalid) {
     throw new Error(invalid);
   }
 
   const body = new FormData();
   body.append("file", file);
-  body.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+  body.append("upload_preset", upload.preset);
 
   let response: Response;
 
@@ -53,7 +67,7 @@ export async function uploadProofImage(file: File): Promise<string> {
       { method: "POST", body }
     );
   } catch {
-    throw new Error("Could not upload the screenshot. Please check your connection and try again.");
+    throw new Error("Could not upload the image. Please check your connection and try again.");
   }
 
   const data = (await response.json().catch(() => null)) as {
@@ -65,13 +79,13 @@ export async function uploadProofImage(file: File): Promise<string> {
     const message = data?.error?.message;
     throw new Error(
       typeof message === "string" && message
-        ? `Screenshot upload failed: ${message}`
-        : "Screenshot upload failed. Please try again."
+        ? `Image upload failed: ${message}`
+        : "Image upload failed. Please try again."
     );
   }
 
   if (typeof data?.secure_url !== "string" || !data.secure_url.startsWith("https://")) {
-    throw new Error("Screenshot upload failed. Please try again.");
+    throw new Error("Image upload failed. Please try again.");
   }
 
   return data.secure_url;
