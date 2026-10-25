@@ -5,10 +5,11 @@
 Needs:
 
 - The backend running against a **test** database (never `sunrisers_db`), with the fake payment
-  gateway so no real Razorpay call is made:
+  gateway so no real Razorpay call is made. The fake gateway needs BOTH the Spring profile and the
+  flag (see the backend's `qa/README.md`):
 
   ```bash
-  DB_URL=jdbc:postgresql://localhost:5432/sunrisers_db_audit PAYMENTS_FAKE_GATEWAY=true java -jar target/app-0.0.1-SNAPSHOT.jar
+  SPRING_PROFILES_ACTIVE=test-fake-payments PAYMENTS_FAKE_GATEWAY=true DB_URL=jdbc:postgresql://localhost:5432/sunrisers_db_audit java -jar target/app-0.0.1-SNAPSHOT.jar
   ```
 
 - The frontend running (`npm run build && npm start`), pointing at that backend.
