@@ -9,8 +9,7 @@ const socialLinks = SOCIAL_LINKS.filter((link) => link.url);
 const EXPLORE_LINKS = [
   { label: "Events Calendar", href: "/events" },
   { label: "Global Leaderboard", href: "/results" },
-  { label: "Training Programs", href: "/challenges" },
-  { label: "Digital Badges", href: "/results" },
+  { label: "Challenges", href: "/challenges" },
 ];
 
 const COMPANY_LINKS = [
@@ -36,7 +35,7 @@ export default function Footer() {
 
             <Image
               src="/logo.png.jpeg"
-              alt="Sunrisers"
+              alt="Sunrise Runners Network"
               width={90}
               height={90}
               className="mb-6"

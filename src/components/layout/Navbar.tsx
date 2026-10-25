@@ -76,7 +76,7 @@ export default function Navbar() {
         <Link href="/" className="flex items-center gap-3">
           <Image
             src="/logo.png.jpeg"
-            alt="Sunrisers Running Squad"
+            alt="Sunrise Runners Network"
             width={70}
             height={70}
             priority

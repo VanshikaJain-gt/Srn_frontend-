@@ -4,6 +4,8 @@ import { apiClient, MAX_PAGE_SIZE, PageResponse } from "@/lib/api-client";
 export interface GalleryResponse {
   id: number;
   eventId: number | null;
+  /** Title of the linked event, for display. */
+  eventTitle?: string | null;
   imageUrl: string;
   caption: string | null;
   category: string | null;

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { apiClient, getErrorMessage } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDate, formatFee } from "@/lib/format";
 import { safeExternalUrl } from "@/lib/site-config";
 import { EventResponse, getEventById } from "@/services/event.service";
 import {
@@ -20,17 +20,7 @@ const DEFAULT_EVENT_IMAGE =
   "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?q=80&w=1600&auto=format&fit=crop";
 
 function formatDate(value?: string | null) {
-  if (!value) return "Date TBA";
-
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleDateString("en-IN", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  return formatAppDate(value, "Date TBA");
 }
 
 export default function EventDetailPage() {

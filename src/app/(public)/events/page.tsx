@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { apiClient, getErrorMessage } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDate, formatFee } from "@/lib/format";
 import { getEvents, EventResponse } from "@/services/event.service";
 import { safeExternalUrl } from "@/lib/site-config";
 import {
@@ -67,16 +67,7 @@ function getLevel(event: EventResponse) {
 }
 
 function formatDate(date?: string | null) {
-  if (!date) return "Date TBA";
-
-  const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) return "Date TBA";
-
-  return parsed.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDate(date, "Date TBA");
 }
 
 export default function EventsPage() {

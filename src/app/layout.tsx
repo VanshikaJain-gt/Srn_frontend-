@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Sunrisers Runners Network",
-  description: "Sunrisers Runners Network",
+  title: "Sunrise Runners Network",
+  description: "Sunrise Runners Network - running challenges, events and community.",
   icons: {
     icon: "/logo.png.jpeg",
     shortcut: "/logo.png.jpeg",

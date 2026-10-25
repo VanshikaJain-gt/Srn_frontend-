@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 type GalleryItem = {
   id: number;
   eventId?: number | null;
+  eventTitle?: string | null;
   imageUrl: string;
   caption?: string | null;
   category?: string | null;
@@ -276,9 +277,9 @@ export default function GalleryPage() {
                       Sunrise Runners
                     </span>
 
-                    {item.eventId && (
+                    {item.eventTitle && (
                       <span className="text-xs font-medium text-slate-400">
-                        Event #{item.eventId}
+                        {item.eventTitle}
                       </span>
                     )}
                   </div>
@@ -343,9 +344,9 @@ export default function GalleryPage() {
                     </span>
                   )}
 
-                  {selectedImage.eventId && (
+                  {selectedImage.eventTitle && (
                     <span className="text-sm text-slate-400">
-                      Event #{selectedImage.eventId}
+                      {selectedImage.eventTitle}
                     </span>
                   )}
                 </div>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import { apiClient, ApiError } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDate, formatFee } from "@/lib/format";
 
 import {
   Challenge,
@@ -21,18 +21,8 @@ import {
   RegistrationResponse,
 } from "@/services/registration.service";
 
-function formatDate(dateString: string) {
-  const date = new Date(`${dateString}T00:00:00`);
-
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function formatDate(dateString?: string | null) {
+  return formatAppDate(dateString, "-");
 }
 
 function getStatusLabel(status: Challenge["status"]) {

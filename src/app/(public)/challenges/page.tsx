@@ -5,25 +5,15 @@ import Link from "next/link";
 import {
   ApiError,
 } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDate, formatFee } from "@/lib/format";
 import {
   Challenge,
   ChallengeCategory,
   getChallenges,
 } from "@/services/challenge.service";
 
-function formatDate(dateString: string) {
-  const date = new Date(dateString);
-
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function formatDate(dateString?: string | null) {
+  return formatAppDate(dateString, "-");
 }
 
 function getStatusLabel(status: Challenge["status"]) {

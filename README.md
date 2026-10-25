@@ -25,7 +25,8 @@ Copy `.env.example` to `.env.local` (not committed) and fill in the values. All 
 | `NEXT_PUBLIC_API_BASE_URL` | Backend base URL (default `http://localhost:1121`). |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google sign-in. Must equal the backend `GOOGLE_CLIENT_ID`. Empty hides the Google button. |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | Cloudinary cloud for activity proof screenshots (unsigned upload). |
-| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset (stores files in `srn-proofs`). If this or the cloud name is missing, runners can only paste a proof link. |
+| `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | Unsigned upload preset for proof screenshots and profile photos (stores files in `srn-proofs`). If this or the cloud name is missing, runners can only paste a proof link and profile photos use the URL field. |
+| `NEXT_PUBLIC_CLOUDINARY_GALLERY_PRESET` | Unsigned preset for admin Gallery photo uploads (currently `srn_proofs`). Empty = Gallery uses the image URL field only. |
 
 On Vercel, add the same variables under Project Settings → Environment Variables and redeploy (they are read at build time).
 
