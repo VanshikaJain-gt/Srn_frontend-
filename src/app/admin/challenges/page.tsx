@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 import { ApiError } from "@/lib/api-client";
 import {
@@ -20,6 +21,7 @@ import {
   ChallengeRequest,
   AdminCategoryRequest,
 } from "@/services/admin-challenge.service";
+import { formatAppDate } from "@/lib/format";
 
 type FormCategory = {
   id?: number;
@@ -64,20 +66,8 @@ const EMPTY_FORM: ChallengeForm = {
   categories: [{ ...EMPTY_CATEGORY }],
 };
 
-function formatDate(date: string) {
-  if (!date) return "-";
-
-  const value = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(value.getTime())) {
-    return date;
-  }
-
-  return value.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function formatDate(date?: string | null) {
+  return formatAppDate(date, "-");
 }
 
 function getStatusLabel(status: ChallengeStatus) {
@@ -196,6 +186,7 @@ function buildRequest(form: ChallengeForm): ChallengeRequest {
 }
 
 export default function AdminChallengesPage() {
+  const { confirm, dialog } = useConfirm();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -506,9 +497,12 @@ export default function AdminChallengesPage() {
   }
 
   async function handleDelete(challenge: Challenge) {
-    const confirmed = window.confirm(
-      `Delete "${challenge.title}"?\n\nIf it already has registrations, activities or winners it will be marked Cancelled instead of deleted.`
-    );
+    const confirmed = await confirm({
+      title: `Delete "${challenge.title}"?`,
+      message:
+        "If it already has registrations, activities or winners it will be marked Cancelled instead of deleted.",
+      confirmLabel: "Delete challenge",
+    });
 
     if (!confirmed || deletingId != null) return;
 
@@ -544,6 +538,7 @@ export default function AdminChallengesPage() {
 
   return (
     <section className="space-y-6">
+      {dialog}
       {/* Header */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
@@ -780,6 +775,8 @@ export default function AdminChallengesPage() {
                 filteredChallenges.map((challenge) => (
                   <tr
                     key={challenge.id}
+                    data-testid="admin-challenge-row"
+                    data-challenge-id={challenge.id}
                     className="transition hover:bg-orange-50/40"
                   >
                     <td className="w-[38%] min-w-[280px] px-6 py-5">

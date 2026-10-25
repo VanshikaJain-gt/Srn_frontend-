@@ -7,35 +7,16 @@ import {
   getAdminUserById,
   getAdminUsers,
 } from "@/services/user.service";
+import { formatAppDate, formatAppDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 10;
 
-function formatDate(value?: string | null): string {
-  if (!value) return "-";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function formatDate(value?: string | null) {
+  return formatAppDate(value, "-");
 }
 
-function formatDateTime(value?: string | null): string {
-  if (!value) return "-";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function formatDateTime(value?: string | null) {
+  return formatAppDateTime(value, "-");
 }
 
 function display(value?: string | null): string {

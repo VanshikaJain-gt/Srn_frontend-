@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import {
   ActivityResponse,
   getActivityStatus,
@@ -11,30 +12,40 @@ import {
   verifyActivity,
 } from "@/services/activity.service";
 import { ApiError } from "@/lib/api-client";
+import { formatAppDate } from "@/lib/format";
 
 function formatDate(value?: string | null) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDate(value, "-");
 }
 
 export default function AdminActivitiesPage() {
+  const { askReason, dialog } = useConfirm();
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("ALL");
+  // Server paging: newest submissions first, more on demand
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
-  async function loadActivities() {
+  function verifiedParam(value: string) {
+    if (value === "VERIFIED") return true;
+    if (value === "PENDING" || value === "REJECTED") return false;
+    return undefined;
+  }
+
+  async function loadActivities(statusFilter = filter) {
     try {
       setLoading(true);
       setError("");
-      setActivities((await getAdminActivities()).content ?? []);
+      const data = await getAdminActivities(0, verifiedParam(statusFilter));
+      setActivities(data.content ?? []);
+      setPage(0);
+      setTotalPages(data.totalPages ?? 0);
+      setTotalElements(data.totalElements ?? 0);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError("Admin session expired. Please login again.");
@@ -52,7 +63,38 @@ export default function AdminActivitiesPage() {
 
   useEffect(() => {
     loadActivities();
+    // Runs once on mount; filter changes reload explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function loadMore() {
+    if (loadingMore) return;
+    try {
+      setLoadingMore(true);
+      setError("");
+      const next = await getAdminActivities(page + 1, verifiedParam(filter));
+      setActivities((current) => {
+        const seen = new Set(current.map((activity) => activity.id));
+        return [...current, ...(next.content ?? []).filter((activity) => !seen.has(activity.id))];
+      });
+      setPage(page + 1);
+      setTotalPages(next.totalPages ?? 0);
+      setTotalElements(next.totalElements ?? 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load more activities.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  function changeFilter(value: string) {
+    setFilter(value);
+    loadActivities(value);
+  }
+
+  function replaceActivity(updated: ActivityResponse) {
+    setActivities((current) => current.map((activity) => (activity.id === updated.id ? updated : activity)));
+  }
 
   const filteredActivities = useMemo(() => {
     if (filter === "ALL") return activities;
@@ -63,8 +105,7 @@ export default function AdminActivitiesPage() {
     try {
       setWorkingId(id);
       setError("");
-      await verifyActivity(id);
-      await loadActivities();
+      replaceActivity(await verifyActivity(id));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to verify activity."
@@ -75,7 +116,13 @@ export default function AdminActivitiesPage() {
   }
 
   async function handleReject(id: number) {
-    const reason = window.prompt("Reason for rejecting this activity:", "");
+    const reason = await askReason({
+      title: "Reject this activity?",
+      message: "The runner will see this reason on their My Activities page.",
+      reasonLabel: "Reason",
+      reasonPlaceholder: "e.g. Proof does not show the distance",
+      confirmLabel: "Reject activity",
+    });
     if (reason === null) return;
 
     try {
@@ -88,8 +135,7 @@ export default function AdminActivitiesPage() {
         return;
       }
 
-      await rejectActivity(id, { reason: trimmedReason });
-      await loadActivities();
+      replaceActivity(await rejectActivity(id, { reason: trimmedReason }));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to reject activity."
@@ -101,6 +147,7 @@ export default function AdminActivitiesPage() {
 
   return (
     <div>
+      {dialog}
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-orange-600">
@@ -116,7 +163,7 @@ export default function AdminActivitiesPage() {
 
         <button
           type="button"
-          onClick={loadActivities}
+          onClick={() => loadActivities()}
           className="rounded-xl border border-orange-200 bg-white px-4 py-2.5 text-sm font-bold text-orange-700 hover:bg-orange-50"
         >
           Refresh
@@ -134,7 +181,7 @@ export default function AdminActivitiesPage() {
           <button
             key={value}
             type="button"
-            onClick={() => setFilter(value)}
+            onClick={() => changeFilter(value)}
             className={`rounded-full px-4 py-2 text-xs font-bold transition ${
               filter === value
                 ? "bg-orange-600 text-white"
@@ -162,7 +209,12 @@ export default function AdminActivitiesPage() {
               const status = getActivityStatus(activity);
 
               return (
-                <div key={activity.id} className="p-5 sm:p-6">
+                <div
+                  key={activity.id}
+                  data-testid="admin-activity"
+                  data-activity-id={activity.id}
+                  className="p-5 sm:p-6"
+                >
                   <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
                     <div className="flex min-w-0 items-start gap-4">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xl">
@@ -253,6 +305,24 @@ export default function AdminActivitiesPage() {
           </div>
         )}
       </div>
+
+      {!loading && totalElements > 0 && (
+        <div className="mt-5 flex flex-col items-center gap-3 text-sm text-gray-500">
+          <p>
+            Showing {activities.length} of {totalElements} activities (newest submissions first)
+          </p>
+          {page + 1 < totalPages && (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="rounded-xl border border-orange-200 bg-white px-5 py-2.5 text-sm font-bold text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+            >
+              {loadingMore ? "Loading..." : "Load more"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

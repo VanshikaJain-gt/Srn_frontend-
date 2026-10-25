@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ApiError } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDateTime, formatFee } from "@/lib/format";
 import {
   cancelAdminRegistration,
   getAdminRegistrations,
@@ -13,14 +14,7 @@ import { refundRegistration } from "@/services/payment.service";
 type AdminRegistration = RegistrationResponse;
 
 function formatDate(value?: string | null) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDateTime(value, "-");
 }
 
 function getTitle(registration: AdminRegistration) {
@@ -62,6 +56,7 @@ function statusClass(status?: string | null) {
 }
 
 export default function AdminRegistrationsPage() {
+  const { confirm, dialog } = useConfirm();
   const [registrations, setRegistrations] = useState<AdminRegistration[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,6 +69,11 @@ export default function AdminRegistrationsPage() {
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  // Newest first from the server; older pages on demand
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   async function loadRegistrations() {
     try {
@@ -83,6 +83,9 @@ export default function AdminRegistrationsPage() {
       const response = await getAdminRegistrations();
 
       setRegistrations(response.content ?? []);
+      setPage(0);
+      setTotalPages(response.totalPages ?? 0);
+      setTotalElements(response.totalElements ?? 0);
     } catch (err) {
       setRegistrations([]);
 
@@ -108,6 +111,26 @@ export default function AdminRegistrationsPage() {
     loadRegistrations();
   }, []);
 
+  async function loadMore() {
+    if (loadingMore) return;
+    try {
+      setLoadingMore(true);
+      setError("");
+      const next = await getAdminRegistrations({}, page + 1);
+      setRegistrations((current) => {
+        const seen = new Set(current.map((registration) => registration.id));
+        return [...current, ...(next.content ?? []).filter((registration) => !seen.has(registration.id))];
+      });
+      setPage(page + 1);
+      setTotalPages(next.totalPages ?? 0);
+      setTotalElements(next.totalElements ?? 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load more registrations.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   async function handleCancel(registration: AdminRegistration) {
     if (
       String(registration.registrationStatus || "").toUpperCase() !== "ACTIVE"
@@ -128,11 +151,11 @@ export default function AdminRegistrationsPage() {
       return;
     }
 
-    const confirmed = window.confirm(
-      `Cancel registration #${registration.id} for ${getParticipantName(
-        registration
-      )}?`
-    );
+    const confirmed = await confirm({
+      title: `Cancel registration #${registration.id}?`,
+      message: `${getParticipantName(registration)} will no longer be registered. They can register again later.`,
+      confirmLabel: "Cancel registration",
+    });
 
     if (!confirmed) return;
 
@@ -170,10 +193,19 @@ export default function AdminRegistrationsPage() {
       setActionError("");
       setActionSuccess("");
 
-      await refundRegistration(refundTarget.id, {
-        refundReference: refundReference.trim() || undefined,
-        note: refundNote.trim() || undefined,
-      });
+      try {
+        await refundRegistration(refundTarget.id, {
+          refundReference: refundReference.trim() || undefined,
+          note: refundNote.trim() || undefined,
+        });
+      } catch (refundError) {
+        // Already refunded by an earlier attempt whose cancel step failed: just cancel now.
+        const alreadyRefunded =
+          refundError instanceof ApiError &&
+          refundError.status === 409 &&
+          /already been refunded/i.test(refundError.message);
+        if (!alreadyRefunded) throw refundError;
+      }
 
       /*
        * Backend intentionally keeps a refunded registration ACTIVE.
@@ -252,6 +284,7 @@ export default function AdminRegistrationsPage() {
 
   return (
     <main className="min-h-screen bg-[#faf9f7] px-6 py-8">
+      {dialog}
       <div className="mx-auto max-w-7xl">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -349,6 +382,8 @@ export default function AdminRegistrationsPage() {
                   {filteredRegistrations.map((registration) => (
                     <tr
                       key={registration.id}
+                      data-testid="admin-registration-row"
+                      data-registration-id={registration.id}
                       className="border-b border-gray-50 last:border-0"
                     >
                       <td className="px-3 py-5">
@@ -438,6 +473,24 @@ export default function AdminRegistrationsPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {!loading && totalElements > 0 && (
+            <div className="flex flex-col items-center gap-3 border-t border-gray-100 px-6 py-5 text-sm text-gray-500">
+              <p>
+                Loaded {registrations.length} of {totalElements} registrations (newest first)
+              </p>
+              {page + 1 < totalPages && (
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="rounded-xl border border-orange-200 bg-white px-5 py-2.5 text-sm font-bold text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+                >
+                  {loadingMore ? "Loading..." : "Load more"}
+                </button>
+              )}
             </div>
           )}
         </section>

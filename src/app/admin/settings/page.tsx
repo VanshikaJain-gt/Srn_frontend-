@@ -12,6 +12,7 @@ import {
   updateCurrentUser,
   User,
 } from "@/services/auth.service";
+import { formatAppDate } from "@/lib/format";
 
 function initials(name?: string | null) {
   if (!name?.trim()) return "A";
@@ -24,14 +25,7 @@ function initials(name?: string | null) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  return formatAppDate(value, "—");
 }
 
 function getErrorMessage(error: unknown, fallback: string) {

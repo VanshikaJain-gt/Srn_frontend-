@@ -26,6 +26,8 @@ export interface WinnerResponse {
   awardType: AwardType;
   awardNote?: string | null;
   announcedAt?: string | null;
+  /** Runner (needed to edit the winner). */
+  userId?: number | null;
 }
 
 export interface WinnerRequest {

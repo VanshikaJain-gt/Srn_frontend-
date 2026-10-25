@@ -9,6 +9,7 @@ import {
   PaymentMode,
   PaymentResponse,
 } from "@/services/payment.service";
+import { formatAppDateTime } from "@/lib/format";
 
 const STATUS_OPTIONS = [
   "ALL",
@@ -35,21 +36,7 @@ function money(value?: number | null) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatAppDateTime(value, "-");
 }
 
 function statusClass(status: string) {
@@ -345,6 +332,8 @@ export default function AdminPaymentsPage() {
                   return (
                     <tr
                       key={payment.id}
+                      data-testid="admin-payment-row"
+                      data-payment-id={payment.id}
                       className="border-b last:border-0"
                     >
                       <td className="px-5 py-5 font-bold">

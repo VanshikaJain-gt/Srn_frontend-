@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 import { ApiError } from "@/lib/api-client";
 import {
@@ -13,6 +14,7 @@ import {
   getEvents,
   updateAdminEvent,
 } from "@/services/event.service";
+import { formatAppDate } from "@/lib/format";
 
 type EventForm = {
   title: string;
@@ -48,16 +50,7 @@ const STATUS_OPTIONS: EventStatus[] = [
 ];
 
 function formatDate(date?: string | null) {
-  if (!date) return "Date TBA";
-
-  const value = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(value.getTime())) return date;
-
-  return value.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDate(date, "Date TBA");
 }
 
 function formatFee(fee?: number | null) {
@@ -128,6 +121,7 @@ function buildUpdateRequest(form: EventForm): EventUpdateRequest {
 }
 
 export default function AdminEventsPage() {
+  const { confirm, dialog } = useConfirm();
   const [events, setEvents] = useState<EventResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -278,11 +272,14 @@ export default function AdminEventsPage() {
   }
 
   async function handleDelete(event: EventResponse) {
-    const confirmed = window.confirm(
-      event.status === "CANCELLED"
-        ? `Delete event "${event.title}" permanently?`
-        : `Delete event "${event.title}"? If it has registrations, the backend will cancel it instead of hard-deleting it.`
-    );
+    const confirmed = await confirm({
+      title: `Delete event "${event.title}"?`,
+      message:
+        event.status === "CANCELLED"
+          ? "This deletes the event permanently."
+          : "If it has registrations it will be marked Cancelled instead of deleted.",
+      confirmLabel: "Delete event",
+    });
 
     if (!confirmed) return;
 
@@ -309,6 +306,7 @@ export default function AdminEventsPage() {
 
   return (
     <main className="min-h-screen bg-[#fffaf7] px-4 py-8 md:px-8">
+      {dialog}
       <div className="mx-auto max-w-7xl">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
@@ -403,7 +401,12 @@ export default function AdminEventsPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {filteredEvents.map((event) => (
-                    <tr key={event.id} className="hover:bg-orange-50/40">
+                    <tr
+                      key={event.id}
+                      data-testid="admin-event-row"
+                      data-event-id={event.id}
+                      className="hover:bg-orange-50/40"
+                    >
                       <td className="px-5 py-5">
                         <div className="font-bold text-gray-950">{event.title}</div>
                         <div className="mt-1 text-sm text-gray-500">

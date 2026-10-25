@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 import { getErrorMessage } from "@/lib/api-client";
 import { Challenge, getChallenges } from "@/services/challenge.service";
@@ -11,8 +12,10 @@ import {
   getChallengeLeaderboard,
   getChallengeWinners,
   LeaderboardEntry,
+  updateWinner,
   WinnerResponse,
 } from "@/services/result.service";
+import { formatAppDate } from "@/lib/format";
 
 /** Backend enum AwardType. */
 const AWARD_TYPES: { value: AwardType; label: string }[] = [
@@ -29,16 +32,7 @@ const EMPTY_FORM = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDate(value, "-");
 }
 
 function awardLabel(type: AwardType) {
@@ -46,6 +40,7 @@ function awardLabel(type: AwardType) {
 }
 
 export default function AdminResultsPage() {
+  const { confirm, dialog } = useConfirm();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [challengeId, setChallengeId] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -59,6 +54,8 @@ export default function AdminResultsPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const [form, setForm] = useState(EMPTY_FORM);
+  // Winner being edited (null = declaring a new winner)
+  const [editing, setEditing] = useState<WinnerResponse | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -108,6 +105,26 @@ export default function AdminResultsPage() {
     loadResults(challengeId, categoryId);
   }, [challengeId, categoryId]);
 
+  function startEdit(winner: WinnerResponse) {
+    setEditing(winner);
+    setCategoryId(winner.categoryId != null ? String(winner.categoryId) : "");
+    setForm({
+      userId: winner.userId != null ? String(winner.userId) : "",
+      rank: winner.rank != null ? String(winner.rank) : "",
+      awardType: winner.awardType,
+      awardNote: winner.awardNote ?? "",
+    });
+    setError("");
+    setSuccess("");
+    document.getElementById("declare-winner")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setForm(EMPTY_FORM);
+    setError("");
+  }
+
   function pickRunner(entry: LeaderboardEntry) {
     setForm((previous) => ({
       ...previous,
@@ -146,20 +163,29 @@ export default function AdminResultsPage() {
     try {
       setSubmitting(true);
 
-      await createWinner({
+      const request = {
         challengeId: selectedChallenge.id,
         categoryId: categoryId ? Number(categoryId) : null,
         userId,
         rank,
         awardType: form.awardType,
         awardNote: form.awardNote.trim() || null,
-      });
+      };
 
-      setSuccess("Winner declared.");
+      if (editing) {
+        await updateWinner(editing.id, request);
+        setSuccess("Winner updated.");
+        setEditing(null);
+      } else {
+        await createWinner(request);
+        setSuccess("Winner declared.");
+      }
       setForm(EMPTY_FORM);
       await loadResults(challengeId, categoryId);
     } catch (err) {
-      setError(getErrorMessage(err, "Unable to declare winner."));
+      setError(
+        getErrorMessage(err, editing ? "Unable to update winner." : "Unable to declare winner.")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -167,7 +193,12 @@ export default function AdminResultsPage() {
 
   async function handleDeleteWinner(winner: WinnerResponse) {
     if (deletingId != null) return;
-    if (!window.confirm(`Remove ${winner.name} from the winners list?`)) return;
+    const confirmed = await confirm({
+      title: `Remove ${winner.name} from the winners?`,
+      message: "The winner will no longer be shown on the public Results page.",
+      confirmLabel: "Remove winner",
+    });
+    if (!confirmed) return;
 
     try {
       setDeletingId(winner.id);
@@ -187,6 +218,7 @@ export default function AdminResultsPage() {
 
   return (
     <div className="space-y-8">
+      {dialog}
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-orange-600">
           Management
@@ -209,6 +241,8 @@ export default function AdminResultsPage() {
                 setChallengeId(e.target.value);
                 setCategoryId("");
                 setSuccess("");
+                setEditing(null);
+                setForm(EMPTY_FORM);
               }}
               disabled={loadingChallenges || challenges.length === 0}
               className={inputClass}
@@ -287,7 +321,12 @@ export default function AdminResultsPage() {
                 </thead>
                 <tbody>
                   {leaderboard.map((entry) => (
-                    <tr key={entry.userId} className="border-t border-gray-100">
+                    <tr
+                      key={entry.userId}
+                      data-testid="admin-leaderboard-row"
+                      data-user-id={entry.userId}
+                      className="border-t border-gray-100"
+                    >
                       <td className="py-3 pr-3 font-black">{entry.rank}</td>
                       <td className="py-3 pr-3">
                         <p className="font-bold text-gray-900">{entry.name}</p>
@@ -325,6 +364,8 @@ export default function AdminResultsPage() {
               {winners.map((winner) => (
                 <li
                   key={winner.id}
+                  data-testid="admin-winner"
+                  data-winner-id={winner.id}
                   className="flex items-start justify-between gap-4 rounded-2xl border border-gray-100 p-4"
                 >
                   <div>
@@ -342,14 +383,24 @@ export default function AdminResultsPage() {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteWinner(winner)}
-                    disabled={deletingId != null}
-                    className="shrink-0 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    {deletingId === winner.id ? "Removing..." : "Remove"}
-                  </button>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(winner)}
+                      disabled={submitting || deletingId != null}
+                      className="rounded-lg border border-orange-200 px-3 py-1.5 text-xs font-bold text-orange-700 hover:bg-orange-50 disabled:opacity-50"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWinner(winner)}
+                      disabled={deletingId != null || submitting}
+                      className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingId === winner.id ? "Removing..." : "Remove"}
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -358,7 +409,9 @@ export default function AdminResultsPage() {
       </div>
 
       <section id="declare-winner" className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
-        <h2 className="text-xl font-black text-gray-950">Declare Winner</h2>
+        <h2 className="text-xl font-black text-gray-950">
+          {editing ? `Edit Winner: ${editing.name}` : "Declare Winner"}
+        </h2>
         <p className="mt-1 text-sm text-gray-500">
           For {selectedChallenge?.title ?? "the selected challenge"}
           {categoryId
@@ -427,13 +480,29 @@ export default function AdminResultsPage() {
             </label>
           </div>
 
-          <div className="flex justify-end border-t border-gray-100 pt-5">
+          <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
+            {editing && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={submitting}
+                className="rounded-xl border border-gray-200 px-6 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel edit
+              </button>
+            )}
             <button
               type="submit"
               disabled={submitting || !selectedChallenge}
               className="rounded-xl bg-green-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? "Declaring..." : "Declare Winner"}
+              {submitting
+                ? editing
+                  ? "Saving..."
+                  : "Declaring..."
+                : editing
+                  ? "Save Changes"
+                  : "Declare Winner"}
             </button>
           </div>
         </form>

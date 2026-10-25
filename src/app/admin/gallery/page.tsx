@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import ImageUploadField from "@/components/ui/ImageUploadField";
 import { getErrorMessage } from "@/lib/api-client";
+import { GALLERY_UPLOAD } from "@/lib/cloudinary";
+import { safeHttpUrl } from "@/services/activity.service";
 import { EventResponse, getEvents } from "@/services/event.service";
 import {
   createGallery,
@@ -20,9 +24,11 @@ const emptyForm = {
 };
 
 export default function AdminGalleryPage() {
+  const { confirm, dialog } = useConfirm();
   const [gallery, setGallery] = useState<GalleryResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -86,6 +92,7 @@ export default function AdminGalleryPage() {
   function resetForm() {
     setForm(emptyForm);
     setEditingId(null);
+    setError("");
   }
 
   function startEdit(item: GalleryResponse) {
@@ -117,9 +124,16 @@ export default function AdminGalleryPage() {
 
     // Backend GalleryRequest: only imageUrl is required.
     if (!form.imageUrl.trim()) {
-      setError("Image URL is required.");
+      setError(GALLERY_UPLOAD ? "Upload a photo or paste an image URL." : "Image URL is required.");
       return;
     }
+
+    if (!safeHttpUrl(form.imageUrl)) {
+      setError("Image URL must start with http:// or https://.");
+      return;
+    }
+
+    if (uploading) return;
 
     const payload = {
       eventId: form.eventId ? Number(form.eventId) : null,
@@ -157,9 +171,11 @@ export default function AdminGalleryPage() {
   }
 
   async function handleDelete(id: number) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this gallery item?"
-    );
+    const confirmed = await confirm({
+      title: "Delete this photo?",
+      message: "It will be removed from the gallery. This cannot be undone.",
+      confirmLabel: "Delete photo",
+    });
 
     if (!confirmed || deletingId != null) {
       return;
@@ -184,6 +200,7 @@ export default function AdminGalleryPage() {
 
   return (
     <div className="min-h-screen bg-[#fafafa] px-6 py-8">
+      {dialog}
       <div className="mx-auto max-w-7xl">
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -242,7 +259,7 @@ export default function AdminGalleryPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="grid gap-6 md:grid-cols-2">
               {/* Event ID */}
               <div>
@@ -310,6 +327,20 @@ export default function AdminGalleryPage() {
                   placeholder="https://example.com/image.jpg"
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
                 />
+
+                <div className="mt-3">
+                  <ImageUploadField
+                    upload={GALLERY_UPLOAD}
+                    value={form.imageUrl}
+                    showPreview={false}
+                    disabled={saving}
+                    label="Or upload a photo"
+                    onUploadingChange={setUploading}
+                    onUploaded={(url) =>
+                      setForm((previous) => ({ ...previous, imageUrl: url }))
+                    }
+                  />
+                </div>
               </div>
 
               {/* Caption */}
@@ -369,16 +400,25 @@ export default function AdminGalleryPage() {
               </div>
             )}
 
+            {/* Messages next to the Save button, so they are seen without scrolling */}
+            {error && (
+              <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-medium text-red-600">
+                {error}
+              </div>
+            )}
+
             {/* Buttons */}
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploading}
                 className="rounded-xl bg-orange-600 px-6 py-3 font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving
                   ? "Saving..."
-                  : editingId !== null
+                  : uploading
+                    ? "Uploading..."
+                    : editingId !== null
                     ? "Update Gallery"
                     : "Add Gallery"}
               </button>
@@ -430,6 +470,8 @@ export default function AdminGalleryPage() {
               {gallery.map((item) => (
                 <div
                   key={item.id}
+                  data-testid="admin-gallery-item"
+                  data-gallery-id={item.id}
                   className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"
                 >
                   {/* Image */}

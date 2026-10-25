@@ -127,7 +127,7 @@ export default function AdminLayout({
             <div className="flex items-center gap-3">
               <img
                 src="/logo.png.jpeg"
-                alt="Sunrisers"
+                alt="Sunrise Runners Network"
                 className="h-12 w-auto"
               />
 
