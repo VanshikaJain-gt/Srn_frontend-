@@ -8,6 +8,7 @@ import {
   getMyActivities,
 } from "@/services/activity.service";
 import { getCurrentUser, User } from "@/services/auth.service";
+import { formatAppDate } from "@/lib/format";
 
 type Achievement = {
   id: string;
@@ -22,16 +23,7 @@ type Achievement = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return "-";
-
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDate(value, "-");
 }
 
 function getVerifiedActivities(activities: ActivityResponse[]) {

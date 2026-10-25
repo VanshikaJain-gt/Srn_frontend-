@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/lib/api-client";
+import { parseDateOnly } from "@/lib/format";
 import { getCurrentUser, User } from "@/services/auth.service";
 import {
   ActivityResponse,
@@ -15,20 +16,9 @@ import { EventResponse, getEvents } from "@/services/event.service";
 
 const WEEKLY_GOAL_KM = 25;
 
+// Calendar date at local midnight ("YYYY-MM-DD" is never shifted by the time zone)
 function dateOnly(value?: string | null) {
-  if (!value) return null;
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate()
-  );
+  return parseDateOnly(value);
 }
 
 function formatActivityDate(value?: string | null) {
@@ -53,9 +43,9 @@ function formatEventDate(value?: string | null) {
     };
   }
 
-  const date = new Date(value);
+  const date = dateOnly(value);
 
-  if (Number.isNaN(date.getTime())) {
+  if (!date) {
     return {
       month: "TBA",
       day: "—",
@@ -434,37 +424,19 @@ export default function DashboardPage() {
   );
 
   const upcomingEvents = useMemo(() => {
-    const now = Date.now();
+    // Events dated today are still upcoming (compare calendar dates, not UTC midnight)
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const eventTime = (value?: string | null) =>
+      dateOnly(value)?.getTime() ?? Number.POSITIVE_INFINITY;
 
     return events
-      .filter((event) => {
-        const time = event.eventDate
-          ? new Date(
-              event.eventDate
-            ).getTime()
-          : Number.POSITIVE_INFINITY;
-
-        return (
-          (event.status === "UPCOMING" ||
-            !event.status) &&
-          time >= now
-        );
-      })
-      .sort((a, b) => {
-        const aTime = a.eventDate
-          ? new Date(
-              a.eventDate
-            ).getTime()
-          : Number.POSITIVE_INFINITY;
-
-        const bTime = b.eventDate
-          ? new Date(
-              b.eventDate
-            ).getTime()
-          : Number.POSITIVE_INFINITY;
-
-        return aTime - bTime;
-      })
+      .filter(
+        (event) =>
+          (event.status === "UPCOMING" || !event.status) &&
+          eventTime(event.eventDate) >= today
+      )
+      .sort((a, b) => eventTime(a.eventDate) - eventTime(b.eventDate))
       .slice(0, 2);
   }, [events]);
 

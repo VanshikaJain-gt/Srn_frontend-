@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { onUserUpdated } from "@/lib/user-events";
 import { getCurrentUser, logoutUser, User } from "@/services/auth.service";
 
 const NAV_ITEMS = [
@@ -50,6 +51,9 @@ export default function DashboardSidebar() {
       cancelled = true;
     };
   }, [pathname]);
+
+  // Profile saves update the name/photo immediately (T4)
+  useEffect(() => onUserUpdated(setUser), []);
 
   const handleLogout = () => {
     logoutUser();

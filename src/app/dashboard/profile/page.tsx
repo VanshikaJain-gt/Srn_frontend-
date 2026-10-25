@@ -4,13 +4,18 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import ImageUploadField from "@/components/ui/ImageUploadField";
 import { ApiError } from "@/lib/api-client";
+import { PROFILE_PHOTO_UPLOAD } from "@/lib/cloudinary";
+import { notifyUserUpdated } from "@/lib/user-events";
+import { safeHttpUrl } from "@/services/activity.service";
 import {
   getCurrentUser,
   logoutUser,
   updateCurrentUser,
   User,
 } from "@/services/auth.service";
+import { formatAppDate } from "@/lib/format";
 
 const EMPTY_FORM = {
   name: "",
@@ -22,16 +27,7 @@ const EMPTY_FORM = {
 type ProfileForm = typeof EMPTY_FORM;
 
 function formatJoinedDate(date?: string | null) {
-  if (!date) return "—";
-
-  const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) return "—";
-
-  return parsed.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  return formatAppDate(date, "—", { day: "2-digit", month: "long", year: "numeric" });
 }
 
 function formatRole(role?: string) {
@@ -68,6 +64,10 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  // Save result, shown next to the Save button (not only at the top of the page)
+  const [saveError, setSaveError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof ProfileForm, string>>>({});
+  const [photoUploading, setPhotoUploading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +120,8 @@ export default function ProfilePage() {
     setForm((current) => ({ ...current, [field]: value }));
     setSuccess("");
     setError("");
+    setSaveError("");
+    setFieldErrors((errors) => ({ ...errors, [field]: undefined }));
   }
 
   function startEditing() {
@@ -134,6 +136,8 @@ export default function ProfilePage() {
     setEditing(true);
     setError("");
     setSuccess("");
+    setSaveError("");
+    setFieldErrors({});
   }
 
   function cancelEditing() {
@@ -149,15 +153,35 @@ export default function ProfilePage() {
     setEditing(false);
     setError("");
     setSuccess("");
+    setSaveError("");
+    setFieldErrors({});
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving || photoUploading) return;
     setError("");
     setSuccess("");
+    setSaveError("");
 
+    // Our own checks (the form is noValidate), so every problem is shown in the page
+    const errors: Partial<Record<keyof ProfileForm, string>> = {};
     if (!form.name.trim()) {
-      setError("Name is required.");
+      errors.name = "Name is required.";
+    } else if (form.name.trim().length > 100) {
+      errors.name = "Name must not exceed 100 characters.";
+    }
+    if (form.phone.trim().length > 15) {
+      errors.phone = "Phone must not exceed 15 characters.";
+    } else if (form.phone.trim() && !/^[0-9+\-\s()]+$/.test(form.phone.trim())) {
+      errors.phone = "Phone can contain only digits, spaces and + - ( ).";
+    }
+    if (form.profilePhotoUrl.trim() && !safeHttpUrl(form.profilePhotoUrl)) {
+      errors.profilePhotoUrl = "Profile photo URL must start with http:// or https://.";
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setSaveError("Not saved. Please fix the highlighted fields.");
       return;
     }
 
@@ -179,7 +203,10 @@ export default function ProfilePage() {
         profilePhotoUrl: updatedUser.profilePhotoUrl ?? "",
       });
       setEditing(false);
+      setFieldErrors({});
       setSuccess("Profile updated successfully.");
+      // Sidebar and other shared UI show the new name/photo right away
+      notifyUserUpdated(updatedUser);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         logoutUser();
@@ -187,10 +214,15 @@ export default function ProfilePage() {
         return;
       }
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update your profile. Please try again."
+      if (err instanceof ApiError) {
+        setFieldErrors(err.fieldErrors as Partial<Record<keyof ProfileForm, string>>);
+      }
+      setSaveError(
+        `Not saved: ${
+          err instanceof Error
+            ? err.message
+            : "Unable to update your profile. Please try again."
+        }`
       );
     } finally {
       setSaving(false);
@@ -239,12 +271,6 @@ export default function ProfilePage() {
           {error && (
             <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
               {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
-              {success}
             </div>
           )}
 
@@ -298,7 +324,7 @@ export default function ProfilePage() {
             </div>
           </section>
 
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Personal information */}
             <section className="rounded-[1.5rem] bg-white p-6 shadow-sm sm:p-8 lg:col-span-2">
               <div className="mb-7 flex items-start justify-between gap-4">
@@ -322,6 +348,7 @@ export default function ProfilePage() {
                   editing={editing}
                   onChange={(value) => updateField("name", value)}
                   required
+                  error={fieldErrors.name}
                 />
 
                 <div>
@@ -343,6 +370,7 @@ export default function ProfilePage() {
                   editing={editing}
                   onChange={(value) => updateField("phone", value)}
                   placeholder="Enter phone number"
+                  error={fieldErrors.phone}
                 />
 
                 <ProfileField
@@ -351,6 +379,7 @@ export default function ProfilePage() {
                   value={editing ? form.dateOfBirth : getInputDate(user?.dateOfBirth) || "—"}
                   editing={editing}
                   onChange={(value) => updateField("dateOfBirth", value)}
+                  error={fieldErrors.dateOfBirth}
                 />
 
                 {editing && (
@@ -362,13 +391,34 @@ export default function ProfilePage() {
                       editing
                       onChange={(value) => updateField("profilePhotoUrl", value)}
                       placeholder="https://..."
+                      error={fieldErrors.profilePhotoUrl}
                     />
-                    <p className="mt-2 text-xs text-[#8d7168]">
-                      Phase 1 uses an image URL. We can add real image upload/storage later.
-                    </p>
+                    <div className="mt-3">
+                      <ImageUploadField
+                        upload={PROFILE_PHOTO_UPLOAD}
+                        value={form.profilePhotoUrl}
+                        onUploaded={(url) => updateField("profilePhotoUrl", url)}
+                        onUploadingChange={setPhotoUploading}
+                        disabled={saving}
+                        label="Upload a profile photo"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
+
+              {(saveError || success) && (
+                <div
+                  role={saveError ? "alert" : "status"}
+                  className={`mt-6 rounded-2xl border px-4 py-3 text-sm font-semibold ${
+                    saveError
+                      ? "border-red-200 bg-red-50 text-red-700"
+                      : "border-green-200 bg-green-50 text-green-700"
+                  }`}
+                >
+                  {saveError || success}
+                </div>
+              )}
 
               {editing && (
                 <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[#f1dfd9] pt-6 sm:flex-row sm:justify-end">
@@ -382,10 +432,10 @@ export default function ProfilePage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={saving}
+                    disabled={saving || photoUploading}
                     className="rounded-full bg-gradient-to-r from-[#ff6b35] to-[#ab3500] px-6 py-3 text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {saving ? "Saving..." : "Save Changes"}
+                    {saving ? "Saving..." : photoUploading ? "Uploading photo..." : "Save Changes"}
                   </button>
                 </div>
               )}
@@ -477,6 +527,7 @@ function ProfileField({
   type = "text",
   placeholder,
   required = false,
+  error,
 }: {
   label: string;
   value: string;
@@ -485,28 +536,38 @@ function ProfileField({
   type?: string;
   placeholder?: string;
   required?: boolean;
+  error?: string;
 }) {
   return (
     <div>
       <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-[#594139]">
         {label}
         {required && <span className="ml-1 text-[#ab3500]">*</span>}
+        {editing && (
+          <input
+            type={type}
+            value={value === "—" ? "" : value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+            aria-invalid={Boolean(error)}
+            maxLength={type === "tel" ? 15 : undefined}
+            className={`mt-2 w-full rounded-2xl border bg-white px-4 py-3.5 text-sm font-semibold normal-case tracking-normal text-[#261814] outline-none transition focus:border-[#ff6b35] focus:ring-4 focus:ring-[#ff6b35]/10 ${
+              error ? "border-red-400" : "border-[#e1bfb5]"
+            }`}
+          />
+        )}
       </label>
 
-      {editing ? (
-        <input
-          type={type}
-          value={value === "—" ? "" : value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          required={required}
-          maxLength={type === "tel" ? 15 : undefined}
-          className="w-full rounded-2xl border border-[#e1bfb5] bg-white px-4 py-3.5 text-sm font-semibold text-[#261814] outline-none transition focus:border-[#ff6b35] focus:ring-4 focus:ring-[#ff6b35]/10"
-        />
-      ) : (
+      {!editing && (
         <div className="rounded-2xl border border-[#ead8d2] bg-[#fff8f6] px-4 py-3.5 text-sm font-semibold text-[#261814]">
           {value || "—"}
         </div>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-1 text-xs font-semibold text-red-700">
+          {error}
+        </p>
       )}
     </div>
   );

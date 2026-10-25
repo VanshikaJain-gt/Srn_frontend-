@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import Link from "next/link";
 
 import { ApiError, getErrorMessage } from "@/lib/api-client";
-import { formatFee } from "@/lib/format";
+import { formatAppDateTime, formatFee } from "@/lib/format";
 
 import {
   cancelMyRegistration,
@@ -47,8 +48,13 @@ interface RazorpayOptions {
   };
 }
 
+interface RazorpayFailureResponse {
+  error?: { description?: string; reason?: string };
+}
+
 interface RazorpayInstance {
   open: () => void;
+  on?: (event: "payment.failed", handler: (response: RazorpayFailureResponse) => void) => void;
 }
 
 type RegistrationView = RegistrationResponse;
@@ -109,21 +115,7 @@ function getPaymentClasses(status: PaymentStatus) {
 }
 
 function formatDate(dateString?: string | null) {
-  if (!dateString) {
-    return "-";
-  }
-
-  const date = new Date(dateString);
-
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatAppDateTime(dateString, "-");
 }
 
 function getRegistrationTitle(registration: RegistrationResponse) {
@@ -199,6 +191,7 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export default function RegistrationsPage() {
+  const { confirm, dialog } = useConfirm();
   const [registrations, setRegistrations] = useState<RegistrationView[]>(
     []
   );
@@ -211,6 +204,10 @@ export default function RegistrationsPage() {
   const [paymentLoadingId, setPaymentLoadingId] = useState<number | null>(
     null
   );
+
+  // Synchronous lock for Pay Now: state updates are async, so a double click
+  // would otherwise start two payments before the button disables (T1).
+  const payingRef = useRef(false);
 
   const [paymentOrder, setPaymentOrder] =
     useState<CreatePaymentOrderResponse | null>(null);
@@ -276,9 +273,11 @@ export default function RegistrationsPage() {
   async function handleCancel(registration: RegistrationView) {
     if (cancellingId != null) return;
 
-    const confirmed = window.confirm(
-      `Cancel your registration for "${getRegistrationTitle(registration)}"?`
-    );
+    const confirmed = await confirm({
+      title: `Cancel your registration for "${getRegistrationTitle(registration)}"?`,
+      message: "You can register again later from the challenge or event page.",
+      confirmLabel: "Cancel registration",
+    });
 
     if (!confirmed) return;
 
@@ -301,11 +300,17 @@ export default function RegistrationsPage() {
     }
   }
 
+  function releasePayment() {
+    payingRef.current = false;
+    setPaymentLoadingId(null);
+  }
+
   async function handlePayNow(registrationId: number) {
-    if (paymentLoadingId != null) return;
+    if (payingRef.current) return;
+    payingRef.current = true;
 
     // Stays locked while the Razorpay popup is open, so a second click cannot
-    // create a second order. Released on success, failure or popup close.
+    // start a second payment. Released on success, failure or popup close.
     let checkoutOpened = false;
 
     try {
@@ -379,20 +384,28 @@ export default function RegistrationsPage() {
 
             setPaymentSuccess(false);
           } finally {
-            setPaymentLoadingId(null);
+            releasePayment();
           }
         },
 
         modal: {
           ondismiss: () => {
-            setPaymentLoadingId(null);
-            setPaymentMessage("Payment window closed.");
+            releasePayment();
+            setPaymentMessage("Payment window closed. You can try again any time.");
           },
         },
 
         theme: {
           color: "#ea580c",
         },
+      });
+
+      razorpay.on?.("payment.failed", (response: RazorpayFailureResponse) => {
+        setPaymentSuccess(false);
+        setError(
+          response.error?.description ||
+            "The payment did not go through. No money was taken; please try again."
+        );
       });
 
       razorpay.open();
@@ -411,13 +424,14 @@ export default function RegistrationsPage() {
       }
     } finally {
       if (!checkoutOpened) {
-        setPaymentLoadingId(null);
+        releasePayment();
       }
     }
   }
 
   return (
     <main className="min-h-screen bg-[#fffaf7] px-5 py-8 md:px-8 md:py-10">
+      {dialog}
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
@@ -542,7 +556,7 @@ export default function RegistrationsPage() {
                 </span>
 
                 <p className="text-sm font-bold text-orange-800">
-                  Verifying payment with Sunrisers...
+                  Verifying payment with Sunrise Runners Network...
                 </p>
               </div>
             </div>
@@ -711,6 +725,8 @@ function RegistrationCard({
 
   return (
     <div
+      data-testid="registration-card"
+      data-registration-id={registration.id}
       className={`rounded-3xl border border-orange-100 bg-white p-6 shadow-sm ${
         isCancelled(registration) ? "opacity-70" : ""
       }`}

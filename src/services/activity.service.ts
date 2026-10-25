@@ -24,6 +24,8 @@ export interface ActivityResponse {
   userName?: string | null;
   /** Proof link or screenshot URL; null for activities logged before proof was required. */
   proofUrl?: string | null;
+  /** Registration the run was logged under; runs under a cancelled registration do not count. */
+  registrationId?: number | null;
 }
 
 /** Exact request contract accepted by POST /api/activities. */
@@ -84,13 +86,16 @@ export async function getActivityById(id: number): Promise<ActivityResponse> {
 }
 
 /**
- * Admin: newest activities first (backend sorts DESC). Loads the largest page
- * the backend allows; older activities beyond that are not shown.
+ * Admin: newest submissions first (sorted by id, DESC on the backend), one page at a
+ * time. `verified` narrows on the server (true = verified, false = pending or rejected).
  */
-export async function getAdminActivities(): Promise<ActivityPageResponse> {
-  return apiClient.get<ActivityPageResponse>(
-    `/api/admin/activities?page=0&size=${MAX_PAGE_SIZE}&sort=activityDate`
-  );
+export async function getAdminActivities(
+  page = 0,
+  verified?: boolean
+): Promise<ActivityPageResponse> {
+  const params = new URLSearchParams({ page: String(page), size: String(MAX_PAGE_SIZE), sort: "id" });
+  if (verified !== undefined) params.set("verified", String(verified));
+  return apiClient.get<ActivityPageResponse>(`/api/admin/activities?${params.toString()}`);
 }
 
 export async function verifyActivity(id: number): Promise<ActivityResponse> {

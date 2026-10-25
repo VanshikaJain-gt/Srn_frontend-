@@ -304,14 +304,20 @@ function PasswordInput({
   autoComplete: "current-password" | "new-password";
   disabled: boolean;
 }) {
+  const inputId = `password-${label.toLowerCase().replace(/\W+/g, "-")}`;
+
   return (
     <div>
-      <label className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-[#594139]">
+      <label
+        htmlFor={inputId}
+        className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-[#594139]"
+      >
         {label}
       </label>
 
       <div className="relative">
         <input
+          id={inputId}
           type={showPassword ? "text" : "password"}
           value={value}
           onChange={(event) => onChange(event.target.value)}
