@@ -13,7 +13,7 @@ import {
 } from "@/services/activity.service";
 import { ApiError } from "@/lib/api-client";
 import { formatAppDate } from "@/lib/format";
-import { StravaBadge } from "@/components/strava/StravaBrand";
+import { StravaBadge, StravaManualEntryBadge } from "@/components/strava/StravaBrand";
 import { stravaActivityUrl } from "@/services/strava.service";
 
 function formatDate(value?: string | null) {
@@ -240,6 +240,7 @@ export default function AdminActivitiesPage() {
                             {status}
                           </span>
                           {activity.source === "STRAVA" && <StravaBadge />}
+                          {activity.source === "STRAVA" && activity.stravaManual && <StravaManualEntryBadge />}
                         </div>
 
                         <p className="mt-1 text-sm text-gray-500">

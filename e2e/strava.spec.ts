@@ -26,8 +26,18 @@ async function seedStrava(athleteId: number, activities: object[]) {
   await ok("PUT", `/api/admin/test/strava/athletes/${athleteId}/activities`, loadSeed().admin.token, activities);
 }
 
-function stravaRun(id: number, sportType: string, meters: number, minutes: number, dayOffset: number, name = "Run", time = "06:30") {
+function stravaRun(
+  id: number,
+  sportType: string,
+  meters: number,
+  minutes: number,
+  dayOffset: number,
+  name = "Run",
+  time = "06:30",
+  manual = false
+) {
   return {
+    manual,
     id,
     name,
     sportType,
@@ -57,7 +67,10 @@ test.describe("Strava", () => {
     await page.goto("/dashboard/strava");
     await expect(page.getByRole("heading", { name: "Not connected" })).toBeVisible();
     const connect = page.getByTestId("strava-connect-button");
-    await expect(connect).toHaveText(/Connect with Strava/);
+    // official, unmodified Strava assets (developers.strava.com/guidelines)
+    await expect(connect).toHaveAccessibleName("Connect with Strava");
+    await expect(connect.locator("img")).toHaveAttribute("src", "/strava/btn_strava_connect_with_orange.svg");
+    await expect(connect.locator("img")).toHaveAttribute("height", "48");
     expect(await hasNoHorizontalScroll(page)).toBe(true);
 
     await connect.click();
@@ -77,6 +90,10 @@ test.describe("Strava", () => {
     await expect(toast(page)).toHaveText(/Strava connected/);
     await expect(page.getByTestId("strava-athlete-name")).toHaveText("Fake Runner");
     await expect(page.getByTestId("powered-by-strava").first()).toBeVisible();
+    await expect(page.getByTestId("powered-by-strava").first().getByRole("img", { name: "Powered by Strava" })).toHaveAttribute(
+      "src",
+      "/strava/api_logo_pwrdBy_strava_horiz_orange.svg"
+    );
     await expect(page.getByTestId("strava-sync-panel")).toContainText("You need an active, paid (or free) challenge registration");
 
     // Disconnect uses the in-page dialog; "Keep connected" changes nothing
@@ -120,7 +137,10 @@ test.describe("Strava", () => {
     expect(status.connected).toBe(false);
   });
 
-  test("sync from the activities page shows the summary; Strava runs get a badge and View on Strava (owner + admin)", async ({ page, browser }) => {
+  test("sync: summary, same-day fallback, manual-entry badge, cooldown; badge and View on Strava for owner + admin", async ({
+    page,
+    browser,
+  }) => {
     const seed = loadSeed();
     const { user, registrationId } = await registerRunner(seed, "StravaSync");
     const athlete = newAthleteId();
@@ -131,6 +151,8 @@ test.describe("Strava", () => {
       stravaRun(base + 2, "Run", 3000, 20, -2, "Short run", "18:00"),
       stravaRun(base + 3, "Ride", 25000, 60, -3, "Bike"),
       stravaRun(base + 4, "TrailRun", 1000, 8, -4, "Too short"), // category minimum is 2 km
+      stravaRun(base + 5, "Run", 600000, 45, -5, "Way too far"), // longest of the day fails (> 500 km) ...
+      stravaRun(base + 6, "Run", 5000, 30, -5, "Typed in", "19:00", true), // ... next longest imported; Strava manual entry
     ]);
 
     await signIn(page, user);
@@ -140,26 +162,47 @@ test.describe("Strava", () => {
     await row.getByTestId("strava-sync-button").click();
 
     const summary = row.getByTestId("strava-sync-summary");
-    await expect(summary.getByTestId("strava-sync-imported")).toHaveText(/Imported 1 run/);
+    await expect(summary.getByTestId("strava-sync-imported")).toHaveText(/Imported 2 runs/);
     await expect(summary.locator('[data-code="NOT_LONGEST_ON_DATE"]')).toContainText("longer Strava run");
     await expect(summary.locator('[data-code="NOT_A_RUN"]')).toContainText("Ride");
-    await expect(summary.locator('[data-code="INVALID"]')).toContainText("minimum");
+    await expect(summary.locator('[data-code="INVALID"]')).toHaveCount(2);
+    await expect(summary.locator('[data-code="INVALID"]').filter({ hasText: "minimum" })).toHaveCount(1);
+    await expect(summary.locator('[data-code="INVALID"]').filter({ hasText: "500 km" })).toHaveCount(1);
 
-    // the imported run appears as PENDING with the Strava badge and link (owner)
-    const runRow = page.getByTestId("activity-row").filter({ has: page.getByTestId("strava-badge") });
-    await expect(runRow).toHaveCount(1);
+    // cooldown: one sync per 2 minutes; every sync button is disabled and the wait is shown
+    await expect(page.getByTestId("strava-sync-wait")).toBeVisible();
+    await expect(row.getByTestId("strava-sync-button")).toBeDisabled();
+    await expect(row.getByTestId("strava-sync-button")).toHaveText(/Sync again in \d+s/);
+    const firstWait = Number(await page.getByTestId("strava-sync-wait-seconds").innerText());
+    expect(firstWait).toBeGreaterThan(100);
+    expect(firstWait).toBeLessThanOrEqual(120);
+    await expect.poll(async () => Number(await page.getByTestId("strava-sync-wait-seconds").innerText())).toBeLessThan(firstWait);
+    const second = await api("POST", `/api/strava/sync?registrationId=${registrationId}`, user.token);
+    expect(second.status).toBe(429);
+
+    // the imported runs appear as PENDING with the Strava badge and link (owner)
+    const stravaRows = page.getByTestId("activity-row").filter({ has: page.getByTestId("strava-badge") });
+    await expect(stravaRows).toHaveCount(2);
+    const runRow = stravaRows.filter({ has: page.locator(`a[href="https://www.strava.com/activities/${base + 1}"]`) });
     await expect(runRow).toContainText("PENDING");
-    await expect(runRow.getByTestId("strava-view-link")).toHaveAttribute("href", `https://www.strava.com/activities/${base + 1}`);
     await expect(runRow.getByTestId("strava-view-link")).toHaveText("View on Strava");
+    await expect(runRow.getByTestId("strava-manual-badge")).toHaveCount(0);
+    const manualRow = stravaRows.filter({ has: page.locator(`a[href="https://www.strava.com/activities/${base + 6}"]`) });
+    await expect(manualRow.getByTestId("strava-manual-badge")).toHaveText("Strava: Manual entry");
+    await expect(manualRow).toContainText("PENDING");
 
-    // syncing again imports nothing
+    // after the cooldown (reset by the fake controls), syncing again imports nothing
+    await ok("POST", "/api/admin/test/strava/sync-cooldown/reset", seed.admin.token);
+    await page.reload();
+    await expect(row.getByTestId("strava-sync-button")).toBeEnabled();
     await row.getByTestId("strava-sync-button").click();
     await expect(row.getByTestId("strava-sync-imported")).toHaveText("No new runs to import.");
-    await expect(row.locator('[data-code="ALREADY_IMPORTED"]')).toHaveCount(1);
+    await expect(row.locator('[data-code="ALREADY_IMPORTED"]')).toHaveCount(2);
 
     // admin sees the badge and the Strava link
     const runs = await ok<{ id: number; stravaActivityId: string | null }[]>("GET", "/api/activities/me", user.token);
     const imported = runs.find((r) => r.stravaActivityId === String(base + 1))!;
+    const manualEntry = runs.find((r) => r.stravaActivityId === String(base + 6))!;
     // separate browser context: the runner's sign-in script must not apply to the admin
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
@@ -168,6 +211,9 @@ test.describe("Strava", () => {
     const card = adminPage.locator(`[data-testid="admin-activity"][data-activity-id="${imported.id}"]`);
     await expect(card.getByTestId("strava-badge")).toBeVisible();
     await expect(card.getByTestId("strava-view-link")).toHaveAttribute("href", `https://www.strava.com/activities/${base + 1}`);
+    await expect(card.getByTestId("strava-manual-badge")).toHaveCount(0);
+    const manualCard = adminPage.locator(`[data-testid="admin-activity"][data-activity-id="${manualEntry.id}"]`);
+    await expect(manualCard.getByTestId("strava-manual-badge")).toHaveText("Strava: Manual entry");
     await adminContext.close();
   });
 
@@ -176,7 +222,7 @@ test.describe("Strava", () => {
     const { user } = await registerRunner(seed, "StravaPrivacy");
     const athlete = newAthleteId();
     await connectViaApi(user, athlete);
-    await seedStrava(athlete, [stravaRun(athlete * 100 + 7, "Run", 6000, 35, -5, "Secret morning route")]);
+    await seedStrava(athlete, [stravaRun(athlete * 100 + 7, "Run", 6000, 35, -5, "Secret morning route", "06:30", true)]);
     const regs = await ok<{ id: number; challengeId: number }[]>("GET", "/api/registrations/me", user.token);
     await ok("POST", `/api/strava/sync?registrationId=${regs[0].id}`, user.token);
     const runs = await ok<{ id: number }[]>("GET", "/api/activities/me", user.token);
@@ -185,9 +231,12 @@ test.describe("Strava", () => {
     await page.goto(`/challenges/${seed.challenge.id}`);
     const body = await page.locator("body").innerText();
     expect(body).not.toContain("Secret morning route");
+    expect(body).not.toContain("Manual entry");
     expect(await page.locator('a[href*="strava.com/activities"]').count()).toBe(0);
+    expect(await page.getByTestId("strava-manual-badge").count()).toBe(0);
     await page.goto("/results");
     expect(await page.locator("body").innerText()).not.toContain("Secret morning route");
+    expect(await page.locator("body").innerText()).not.toContain("Manual entry");
     expect(await page.locator('a[href*="strava.com/activities"]').count()).toBe(0);
 
     const fresh = await newUser("StravaNone");

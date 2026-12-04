@@ -29,7 +29,7 @@ import {
 } from "@/services/activity.service";
 import { getStravaStatus, StravaStatus, stravaActivityUrl } from "@/services/strava.service";
 import StravaSyncPanel from "@/components/strava/StravaSyncPanel";
-import { StravaBadge, ViewOnStravaLink } from "@/components/strava/StravaBrand";
+import { StravaBadge, StravaManualEntryBadge, ViewOnStravaLink } from "@/components/strava/StravaBrand";
 
 /** Today's date in the browser's time zone (toISOString would give the UTC date). */
 function localToday() {
@@ -374,6 +374,7 @@ export default function ActivitiesPage() {
             <StravaSyncPanel
               registrations={activeChallengeRegistrations}
               connected={stravaStatus.connected}
+              initialWaitSeconds={stravaStatus.syncAvailableInSeconds ?? 0}
               onSynced={(result) => {
                 if (result.imported > 0) loadData();
               }}
@@ -698,6 +699,7 @@ export default function ActivitiesPage() {
 
                         <div className="flex flex-wrap gap-2">
                           {activity.source === "STRAVA" && <StravaBadge />}
+                          {activity.source === "STRAVA" && activity.stravaManual && <StravaManualEntryBadge />}
                           {notCounted && (
                             <span className="w-fit rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600">
                               Not counted (registration cancelled)

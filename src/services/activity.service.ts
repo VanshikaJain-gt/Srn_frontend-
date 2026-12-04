@@ -26,6 +26,8 @@ export interface ActivityResponse {
   proofUrl?: string | null;
   /** Registration the run was logged under; runs under a cancelled registration do not count. */
   registrationId?: number | null;
+  /** Strava only: typed in by hand on Strava (not GPS-recorded). Owner and admin only. */
+  stravaManual?: boolean | null;
 }
 
 /** Exact request contract accepted by POST /api/activities. */

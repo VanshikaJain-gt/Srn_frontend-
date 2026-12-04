@@ -7,6 +7,8 @@ export interface StravaStatus {
   athleteName: string | null;
   scopes: string[];
   connectedAt: string | null;
+  /** Seconds until this user may sync again (one sync per 2 minutes); 0 = now. */
+  syncAvailableInSeconds?: number;
 }
 
 export interface StravaImportedRun {
@@ -22,6 +24,7 @@ export type StravaSkipCode =
   | "FUTURE_DATE"
   | "ALREADY_IMPORTED"
   | "NOT_LONGEST_ON_DATE"
+  | "DATE_ALREADY_SYNCED"
   | "RUN_EXISTS_ON_DATE"
   | "INVALID";
 
@@ -39,6 +42,8 @@ export interface StravaSyncResult {
   importedRuns: StravaImportedRun[];
   skipped: StravaSkippedRun[];
   truncated: boolean;
+  /** Seconds until the next sync is allowed. */
+  nextSyncInSeconds?: number;
 }
 
 export interface StravaDisconnectResult {
@@ -66,6 +71,12 @@ export function disconnectStrava(): Promise<StravaDisconnectResult> {
 
 export function syncStrava(registrationId: number): Promise<StravaSyncResult> {
   return apiClient.post<StravaSyncResult>(`/api/strava/sync?registrationId=${encodeURIComponent(registrationId)}`);
+}
+
+/** Remaining wait from the "try again in N seconds" message of a sync cooldown (429), else null. */
+export function syncCooldownSeconds(message: string): number | null {
+  const match = /try again in (\d+) seconds?/i.exec(message);
+  return match ? Number(match[1]) : null;
 }
 
 /** Only Strava's own activity pages are linked as "View on Strava". */
