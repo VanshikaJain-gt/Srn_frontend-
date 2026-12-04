@@ -12,6 +12,10 @@ Needs:
   SPRING_PROFILES_ACTIVE=test-fake-payments PAYMENTS_FAKE_GATEWAY=true DB_URL=jdbc:postgresql://localhost:5432/sunrisers_db_audit java -jar target/app-0.0.1-SNAPSHOT.jar
   ```
 
+- For `strava.spec.ts`: the backend also needs the fake Strava client (profile `test-fake-strava`,
+  `STRAVA_FAKE_CLIENT=true` and throwaway `STRAVA_*` values; see the backend's `qa/README.md` and
+  `docs/STRAVA_INTEGRATION.md`). Without it those tests are skipped. No request reaches strava.com: the
+  authorize page is intercepted in the browser.
 - The frontend running (`npm run build && npm start`), pointing at that backend.
 - Environment for the test runner: `DB_PASSWORD` (to promote the seeded admin in the test DB with
   `psql`), `RAZORPAY_KEY_SECRET` (same value as the backend, to simulate a completed Razorpay
