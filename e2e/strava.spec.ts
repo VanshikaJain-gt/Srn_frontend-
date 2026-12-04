@@ -251,4 +251,30 @@ test.describe("Strava", () => {
     await page.waitForURL(/\/dashboard\/strava$/);
     await expect(page.getByTestId("strava-connect-button")).toBeVisible();
   });
+
+  test("cooldown comes from the server: after a sync elsewhere, the page opens with buttons disabled and a countdown", async ({
+    page,
+  }) => {
+    const seed = loadSeed();
+    const { user, registrationId } = await registerRunner(seed, "StravaCooldown");
+    const athlete = newAthleteId();
+    await connectViaApi(user, athlete);
+    await seedStrava(athlete, [stravaRun(athlete * 100 + 1, "Run", 5000, 30, -1, "Morning")]);
+    await ok("POST", `/api/strava/sync?registrationId=${registrationId}`, user.token);
+
+    await signIn(page, user);
+    await page.goto("/dashboard/activities");
+    const button = page.locator(`[data-testid="strava-sync-registration"][data-registration-id="${registrationId}"]`)
+      .getByTestId("strava-sync-button");
+    await expect(button).toBeDisabled();
+    await expect(page.getByTestId("strava-sync-wait")).toContainText("You can sync again in");
+    const blocked = await api("POST", `/api/strava/sync?registrationId=${registrationId}`, user.token);
+    expect(blocked.status).toBe(429);
+    expect(JSON.stringify(blocked.body)).toMatch(/try again in \d+ seconds?/);
+
+    await ok("POST", "/api/admin/test/strava/sync-cooldown/reset", seed.admin.token);
+    await page.reload();
+    await expect(button).toBeEnabled();
+    await expect(page.getByTestId("strava-sync-wait")).toHaveCount(0);
+  });
 });
