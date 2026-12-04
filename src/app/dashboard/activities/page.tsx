@@ -27,6 +27,9 @@ import {
   getMyActivities,
   safeHttpUrl,
 } from "@/services/activity.service";
+import { getStravaStatus, StravaStatus, stravaActivityUrl } from "@/services/strava.service";
+import StravaSyncPanel from "@/components/strava/StravaSyncPanel";
+import { StravaBadge, ViewOnStravaLink } from "@/components/strava/StravaBrand";
 
 /** Today's date in the browser's time zone (toISOString would give the UTC date). */
 function localToday() {
@@ -80,6 +83,7 @@ export default function ActivitiesPage() {
   const [submitError, setSubmitError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [success, setSuccess] = useState("");
+  const [stravaStatus, setStravaStatus] = useState<StravaStatus | null>(null);
 
   const [registrationId, setRegistrationId] = useState("");
   const [activityDate, setActivityDate] = useState(localToday);
@@ -131,10 +135,14 @@ export default function ActivitiesPage() {
       setLoading(true);
       setLoadError("");
 
-      const [activityData, registrationData] = await Promise.all([
+      const [activityData, registrationData, strava] = await Promise.all([
         getMyActivities(),
         getMyRegistrations(),
+        // Strava is optional: the page works without it
+        getStravaStatus().catch(() => null),
       ]);
+
+      setStravaStatus(strava);
 
       setActivities(activityData);
       setRegistrations(registrationData);
@@ -358,6 +366,18 @@ export default function ActivitiesPage() {
         {loadError && (
           <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
             {loadError}
+          </div>
+        )}
+
+        {stravaStatus?.enabled && (
+          <div className="mb-6">
+            <StravaSyncPanel
+              registrations={activeChallengeRegistrations}
+              connected={stravaStatus.connected}
+              onSynced={(result) => {
+                if (result.imported > 0) loadData();
+              }}
+            />
           </div>
         )}
 
@@ -647,6 +667,8 @@ export default function ActivitiesPage() {
               <div className="space-y-3">
                 {activities.map((activity) => {
                   const proof = safeHttpUrl(activity.proofUrl);
+                  const stravaUrl =
+                    activity.source === "STRAVA" ? stravaActivityUrl(activity.stravaActivityId) : null;
                   const notCounted =
                     activity.registrationId != null &&
                     cancelledRegistrationIds.has(Number(activity.registrationId));
@@ -675,6 +697,7 @@ export default function ActivitiesPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-2">
+                          {activity.source === "STRAVA" && <StravaBadge />}
                           {notCounted && (
                             <span className="w-fit rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-600">
                               Not counted (registration cancelled)
@@ -703,7 +726,9 @@ export default function ActivitiesPage() {
                         <Stat label="Activity ID" value={`#${activity.id}`} />
                       </div>
 
-                      {proof && (
+                      {stravaUrl ? (
+                        <ViewOnStravaLink href={stravaUrl} className="mt-3" />
+                      ) : proof && (
                         <a
                           href={proof}
                           target="_blank"

@@ -13,6 +13,8 @@ import {
 } from "@/services/activity.service";
 import { ApiError } from "@/lib/api-client";
 import { formatAppDate } from "@/lib/format";
+import { StravaBadge } from "@/components/strava/StravaBrand";
+import { stravaActivityUrl } from "@/services/strava.service";
 
 function formatDate(value?: string | null) {
   return formatAppDate(value, "-");
@@ -237,6 +239,7 @@ export default function AdminActivitiesPage() {
                           >
                             {status}
                           </span>
+                          {activity.source === "STRAVA" && <StravaBadge />}
                         </div>
 
                         <p className="mt-1 text-sm text-gray-500">
@@ -266,7 +269,19 @@ export default function AdminActivitiesPage() {
                             label="Source"
                             value={activity.source || "MANUAL"}
                           />
-                          <ProofLink url={activity.proofUrl} />
+                          {activity.source === "STRAVA" && stravaActivityUrl(activity.stravaActivityId) ? (
+                            <a
+                              href={stravaActivityUrl(activity.stravaActivityId)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              data-testid="strava-view-link"
+                              className="rounded-lg bg-[#fff0e8] px-3 py-2 font-bold text-[#FC5200] underline"
+                            >
+                              View on Strava
+                            </a>
+                          ) : (
+                            <ProofLink url={activity.proofUrl} />
+                          )}
                         </div>
                       </div>
                     </div>
