@@ -1,20 +1,19 @@
+import Image from "next/image";
+
 /**
  * Strava brand elements, following https://developers.strava.com/guidelines/ :
- * - "Connect with Strava" button (orange, 48px high) that leads to strava.com/oauth/authorize
- * - "Powered by Strava" text attribution wherever Strava data is shown
- * - "View on Strava" text links (bold, orange #FC5200)
- * TODO(owner): replace the text button/attribution with the official SVG assets from the
- * guidelines page (1.1 Connect with Strava, 1.2 Powered by Strava) once downloaded into /public.
+ * - 1.1 "Connect with Strava" button: the official orange SVG, unmodified, 48px high (public/strava/)
+ * - 1.2 "Powered by Strava" logo: the official orange horizontal SVG, unmodified (public/strava/)
+ * - "View on Strava" text links: bold, underlined, orange #FC5200
+ * Source files: developers.strava.com/downloads/1.1-Connect-with-Strava-Buttons.zip and
+ * 1.2-Strava-API-Logos.zip (copied as-is; never recolour, crop or animate them).
  */
 export const STRAVA_ORANGE = "#FC5200";
 
-export function StravaLogoMark({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
-      <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
-    </svg>
-  );
-}
+/** Official button asset: 237 x 48 at 1x (SVG, sharp at any pixel density). */
+const CONNECT_BUTTON = { src: "/strava/btn_strava_connect_with_orange.svg", width: 237, height: 48 };
+/** Official "Powered by Strava" horizontal logo: 365 x 37 artboard, shown at 148 x 15. */
+const POWERED_BY = { src: "/strava/api_logo_pwrdBy_strava_horiz_orange.svg", width: 148, height: 15 };
 
 export function ConnectWithStravaButton({
   onClick,
@@ -26,39 +25,62 @@ export function ConnectWithStravaButton({
   busy?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || busy}
-      data-testid="strava-connect-button"
-      className="inline-flex h-12 items-center justify-center gap-2 rounded-md bg-[#FC5200] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-[#e34a00] disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      <StravaLogoMark />
-      {busy ? "Opening Strava..." : "Connect with Strava"}
-    </button>
+    <div className="inline-flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled || busy}
+        aria-label="Connect with Strava"
+        data-testid="strava-connect-button"
+        className="inline-flex h-12 rounded-md p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FC5200] disabled:cursor-not-allowed"
+      >
+        <Image
+          src={CONNECT_BUTTON.src}
+          width={CONNECT_BUTTON.width}
+          height={CONNECT_BUTTON.height}
+          alt="Connect with Strava"
+          unoptimized
+          priority
+        />
+      </button>
+      {busy && (
+        <span role="status" className="text-sm font-semibold text-[#594139]">
+          Opening Strava...
+        </span>
+      )}
+    </div>
   );
 }
 
 export function PoweredByStrava({ className = "" }: { className?: string }) {
   return (
-    <p
-      data-testid="powered-by-strava"
-      className={`inline-flex items-center gap-1 text-xs font-bold text-[#FC5200] ${className}`}
-    >
-      <StravaLogoMark className="h-3.5 w-3.5" />
-      Powered by Strava
+    <p data-testid="powered-by-strava" className={`inline-flex items-center ${className}`}>
+      <Image src={POWERED_BY.src} width={POWERED_BY.width} height={POWERED_BY.height} alt="Powered by Strava" unoptimized />
     </p>
   );
 }
 
+/** Marks a run imported from Strava (owner and admin views only). Text only: no Strava logo as an icon. */
 export function StravaBadge() {
   return (
     <span
       data-testid="strava-badge"
-      className="inline-flex w-fit items-center gap-1 rounded-full bg-[#fff0e8] px-3 py-1 text-xs font-bold text-[#FC5200]"
+      className="inline-flex w-fit items-center rounded-full bg-[#fff0e8] px-3 py-1 text-xs font-bold text-[#FC5200]"
     >
-      <StravaLogoMark className="h-3 w-3" />
-      Strava
+      From Strava
+    </span>
+  );
+}
+
+/** Strava's "manual" flag: the runner typed this activity in on Strava (not GPS-recorded). Owner/admin only. */
+export function StravaManualEntryBadge() {
+  return (
+    <span
+      data-testid="strava-manual-badge"
+      title="Typed in by hand on Strava, not recorded with GPS"
+      className="inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800"
+    >
+      Strava: Manual entry
     </span>
   );
 }
